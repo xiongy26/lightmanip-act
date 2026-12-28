@@ -80,3 +80,14 @@ git pull
 ```
 
 模型（outputs/*.pt）和数据（data/*.npz）不进仓库，pull 不会覆盖。机械臂 GLB 在仓库中以 .b64 文本存放，start.sh 首次运行自动还原。
+
+## 一键训练
+
+把 `act_apple_plate_v2.npz` 放到 `data/` 后：
+
+```bash
+./train.sh          # 正式训练 100000 步
+./train.sh 2000     # 冒烟训练 2000 步
+```
+
+脚本自动找装了 torch 的 Python（本目录 `.venv` 或之前的脚本包 `.venv`）、检查数据、显示 GPU，然后开始训练。checkpoint 在 `outputs/best.pt`。
