@@ -1,0 +1,7 @@
+# Install PyTorch with CUDA FIRST (pick the command for your CUDA/driver):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# (cu124 works with recent NVIDIA drivers on Windows/Linux; see pytorch.org
+#  for other CUDA versions. Do NOT `pip install torch` from plain PyPI on
+#  Windows or you may get a CPU-only build.)
+numpy>=1.24
+Pillow>=9.0
