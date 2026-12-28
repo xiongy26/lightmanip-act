@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # LightManip ACT 一键训练
 # 用法:
-#   ./train.sh              # 正式训练 100000 步（约 100 分钟 @ RTX 4060 Ti）
+#   ./train.sh              # 正式训练 150000 步（约 150 分钟 @ RTX 4060 Ti，500 条数据）
 #   ./train.sh 2000         # 冒烟训练 2000 步（约 2 分钟）
 #   ./train.sh 100000 data/act_apple_plate_v2.npz   # 指定步数和数据
 set -u
 cd "$(dirname "$0")"
 
-STEPS="${1:-100000}"
-DATA="${2:-data/act_apple_plate_v2.npz}"
+STEPS="${1:-150000}"
+DATA="${2:-data/act_apple_plate_v3.npz}"
 
 if [ ! -f "$DATA" ]; then
   echo "❌ 没找到训练数据 $DATA"
-  echo "   请把 act_apple_plate_v2.npz 放到本目录的 data/ 文件夹里，再运行 ./train.sh"
+  echo "   请把 act_apple_plate_v3.npz 放到本目录的 data/ 文件夹里，再运行 ./train.sh"
   exit 1
 fi
 

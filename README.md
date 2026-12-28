@@ -39,7 +39,7 @@ lightmanip-act-app/
 │   ├── act_deploy.js   # 页面侧闭环逻辑（已作为普通脚本集成，无需控制台）
 │   └── assets/x5/      # ARX X5 模型
 ├── outputs/            # ★ 把 best.pt 放这里
-├── data/               # 训练数据放这里（act_apple_plate_v2.npz）
+├── data/               # 训练数据放这里（act_apple_plate_v3.npz）
 ├── train_act.py        # 训练
 ├── model.py            # ACT 模型（空间 token 版）
 ├── dataset.py / policy.py / check_data.py
@@ -49,11 +49,11 @@ lightmanip-act-app/
 
 ## 正式训练（还没训完的话）
 
-把合并好的 `act_apple_plate_v2.npz` 放进 `data/`，然后：
+把合并好的 `act_apple_plate_v3.npz` 放进 `data/`，然后：
 
 ```bash
 source .venv/bin/activate
-python train_act.py --data data/act_apple_plate_v2.npz --steps 100000
+python train_act.py --data data/act_apple_plate_v3.npz --steps 150000
 ```
 
 训完 `outputs/best.pt` 自动生成，直接 `./start.sh` 即可。
@@ -83,10 +83,10 @@ git pull
 
 ## 一键训练
 
-把 `act_apple_plate_v2.npz` 放到 `data/` 后：
+把 `act_apple_plate_v3.npz` 放到 `data/` 后：
 
 ```bash
-./train.sh          # 正式训练 100000 步
+./train.sh          # 正式训练 150000 步（500 条 v3 数据）
 ./train.sh 2000     # 冒烟训练 2000 步
 ```
 

@@ -37,7 +37,8 @@ def parse_args():
     p.add_argument("--chunk-size", type=int, default=30)
     p.add_argument("--lr", type=float, default=1e-4, help="transformer LR")
     p.add_argument("--lr-backbone", type=float, default=1e-5)
-    p.add_argument("--weight-decay", type=float, default=1e-4)
+    p.add_argument("--weight-decay", type=float, default=1e-3,
+                   help="raised from 1e-4: 106-demo run overfit (train l1 0.005 vs val 0.039)")
     p.add_argument("--kl-weight", type=float, default=10.0)
     p.add_argument("--warmup-steps", type=int, default=500)
     p.add_argument("--val-frac", type=float, default=0.15)
@@ -121,7 +122,7 @@ def main():
     print(f"task: {meta.get('task')}  fps: {meta.get('fps')}  "
           f"cameras: {meta.get('cameras')}")
 
-    train_ds = ACTDataset(episodes, train_idx, args.chunk_size, stats)
+    train_ds = ACTDataset(episodes, train_idx, args.chunk_size, stats, augment=True)
     val_ds = ACTDataset(episodes, val_idx, args.chunk_size, stats)
     print(f"train samples: {len(train_ds)}  val samples: {len(val_ds)}")
 

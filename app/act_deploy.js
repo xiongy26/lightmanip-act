@@ -102,9 +102,11 @@
       histLock = true; clearObjects(true); histLock = false;
       var ax, az, px, pz, tries = 0;
       do {  /* same randomization ranges as data collection */
-        ax = -2.55 + Math.random() * 1.60; az = 0.35 + Math.random() * 1.10;
-        px = -2.45 + Math.random() * 1.90; pz = 0.30 + Math.random() * 1.20;
-      } while (Math.hypot(ax - px, az - pz) < 0.95 && ++tries < 50);
+        ax = -2.95 + Math.random() * 2.40; az = 0.05 + Math.random() * 1.70;
+        px = -2.85 + Math.random() * 2.60; pz = 0.00 + Math.random() * 1.80;
+      } while ((Math.hypot(ax - px, az - pz) < 0.70 ||
+                !reachable(armL, new THREE.Vector3(ax, 0.155, az)) ||
+                !reachable(armL, new THREE.Vector3(px, 0.21, pz))) && ++tries < 200);
       apple = addObject('apple', ax, az, Math.random() * 6.28, null, true);
       plate = addObject('plate', px, pz, Math.random() * 6.28, null, true);
     }

@@ -63,8 +63,16 @@ def decode_jpeg(b):
     return np.asarray(img, dtype=np.uint8)  # (H, W, 3)
 
 
+# Augmentation note: geometric crop params are shared across the three
+# cameras of a sample so cross-view geometry stays consistent, and the
+# crop is mild (>=92% of frame) so position semantics are not taught
+# wrong; brightness/contrast jitter is per-camera. Train split only.
+
+
 class ACTDataset(Dataset):
-    def __init__(self, episodes, ep_indices, chunk_size=30, stats=None):
+    def __init__(self, episodes, ep_indices, chunk_size=30, stats=None,
+                 augment=False):
+        self.augment = augment
         self.episodes = episodes
         self.chunk_size = chunk_size
         self.stats = stats
@@ -82,9 +90,24 @@ class ACTDataset(Dataset):
         ep = self.episodes[self.ep_list[pos]]
         T = len(ep["state"])
 
+        # shared geometric params across cameras; per-camera photometric
+        if self.augment:
+            rng = np.random.default_rng()
+            scale = rng.uniform(0.92, 1.0)          # random resized crop
+            bright = rng.uniform(0.85, 1.15, size=3)
+            contrast = rng.uniform(0.85, 1.15, size=3)
         imgs = []
         for cam in range(ep["images_jpeg"].shape[1]):
-            arr = decode_jpeg(ep["images_jpeg"][t, cam]).astype(np.float32) / 255.0
+            pil = Image.open(io.BytesIO(bytes(ep["images_jpeg"][t, cam]))).convert("RGB")
+            if self.augment:
+                w, h = pil.size
+                cw, ch = int(w * scale), int(h * scale)
+                x0 = int(rng.integers(0, w - cw + 1)); y0 = int(rng.integers(0, h - ch + 1))
+                pil = pil.crop((x0, y0, x0 + cw, y0 + ch)).resize((w, h), Image.BILINEAR)
+            arr = np.asarray(pil, dtype=np.float32) / 255.0
+            if self.augment:
+                arr = np.clip((arr - 0.5) * contrast[cam] + 0.5, 0, 1) * bright[cam]
+                arr = np.clip(arr, 0, 1)
             arr = (arr - IMAGENET_MEAN) / IMAGENET_STD
             imgs.append(np.transpose(arr, (2, 0, 1)))  # (3,H,W)
         images = torch.from_numpy(np.stack(imgs))      # (n_cam,3,H,W)
