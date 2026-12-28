@@ -3638,14 +3638,14 @@ var loadTimer=setInterval(function(){
 <script>
 (function(){
   var btn=document.getElementById('actBtn'), st=document.getElementById('actStatus'), running=false;
-  var TEXT={connecting:'状态：连接中…',running:'状态：运行中…',success:'状态：成功 ✓',
+  var TEXT={connecting:'状态：连接中…',running:'状态：运行中…',returning:'状态：成功 ✓ 回位中…',success:'状态：成功 ✓ 已回位',
     timeout:'状态：失败（30 秒超时）',error:'状态：失败',stopped:'状态：已停止'};
   ACTDeploy.onStatus(function(s,detail){
-    running=(s==='connecting'||s==='running');
+    running=(s==='connecting'||s==='running'||s==='returning');
     btn.textContent=running?'■ 停止':'▶ 开始';
     btn.classList.toggle('running',running);
     st.textContent=(TEXT[s]||('状态：'+s))+(detail?'（'+detail+'）':'');
-    st.className=(s==='success')?'ok':((s==='timeout'||s==='error')?'bad':'');
+    st.className=(s==='success'||s==='returning')?'ok':((s==='timeout'||s==='error')?'bad':'');
   });
   var el=function(id){return document.getElementById(id);};
   var f2=function(v){return (v>=0?'+':'')+v.toFixed(2);};

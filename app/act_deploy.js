@@ -89,7 +89,13 @@
     var apple = addObject('apple', ax, az, Math.random() * 6.28, null, true);
     var plate = addObject('plate', px, pz, Math.random() * 6.28, null, true);
     select(null);
-    return { apple: apple, plate: plate, step: 0, grasped: false, released: false };
+    /* record this episode's start pose so the arm can return to it after
+       a successful placement; grip starts at the expert's ~0.92 opening */
+    armL.gripOpen = 0.92;
+    solveArm(armL, armL.home);
+    return { apple: apple, plate: plate, step: 0, grasped: false, released: false,
+             startQ: armL.q.slice(0, 4), startGrip: armL.gripOpen,
+             returning: false, lastLatency: 0 };
   }
 
   function applyAction(act) {
@@ -128,10 +134,53 @@
     var d = Math.hypot(ap.x - pp.x, ap.z - pp.z);
     if (!armL.carry && ep.grasped && d < 0.30 && ap.y > 0.02 && ap.y < 0.16) {
       console.log('[ACT] SUCCESS in', (ep.step / 10).toFixed(1), 's, apple-plate dist', d.toFixed(3));
-      stop('success', (ep.step/10).toFixed(1)+'s'); return true;
+      startReturn(); return true;
     }
     if (ep.step >= 300) { console.log('[ACT] timeout 30 s, apple-plate dist', d.toFixed(3)); stop('timeout'); return true; }
     return false;
+  }
+
+  /* After success: lift clear of the plate/apple first, then ease back to
+     this episode's start pose. No more /act requests during the return;
+     stop() (panel button) interrupts it like any other phase. */
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function startReturn() {
+    ep.returning = true;
+    setStatus('returning', (ep.step / 10).toFixed(1) + 's');
+    var liftFrom = armL.cur.clone();
+    var liftTo = liftFrom.clone(); liftTo.y += 0.55;
+    var phase = 0, t = 0;              /* phase 0: lift 0.6s, phase 1: return 1.4s, phase 2: settle */
+    var qFrom = null, gripFrom = armL.gripOpen;
+    function returnTick() {
+      if (!ep || !ep.returning) return;
+      t += 0.1;
+      if (phase === 0) {
+        var k = easeInOut(Math.min(t / 0.6, 1));
+        armL.cur.lerpVectors(liftFrom, liftTo, k);
+        armL.gripOpen = gripFrom + (ep.startGrip - gripFrom) * k;
+        emitInfo(armL.q.concat([0, 0, armL.gripOpen]), ep.lastLatency);
+        if (t >= 0.6) { phase = 1; t = 0; qFrom = armL.q.slice(0, 4); gripFrom = armL.gripOpen; }
+      } else {
+        var dur = phase === 1 ? 1.4 : 1.0;
+        var k2 = easeInOut(Math.min(t / dur, 1));
+        var act = [0, 0, 0, 0, 0, 0, gripFrom + (ep.startGrip - gripFrom) * k2];
+        for (var i = 0; i < 4; i++) act[i] = qFrom[i] + (ep.startQ[i] - qFrom[i]) * k2;
+        applyAction(act);
+        emitInfo(act, ep.lastLatency);
+        if (phase === 1 && t >= dur) { phase = 2; t = 0; qFrom = armL.q.slice(0, 4); gripFrom = armL.gripOpen; }
+        else if (phase === 2) {
+          var err = Math.max.apply(null, ep.startQ.map(function (v, i) { return Math.abs(armL.q[i] - v); }));
+          if (err < 0.01 || t >= dur) {
+            ep.returning = false;
+            console.log('[ACT] returned to start pose, q err', err.toFixed(4));
+            stop('success', (ep.step / 10).toFixed(1) + 's');
+            return;
+          }
+        }
+      }
+      timer = setTimeout(returnTick, 100);
+    }
+    timer = setTimeout(returnTick, 100);
   }
 
   function emitInfo(act, latencyMs) {
@@ -158,7 +207,8 @@
         if (!timer) return;
         ep.step++;
         applyAction(res.action);
-        emitInfo(res.action, performance.now() - t0);
+        ep.lastLatency = performance.now() - t0;
+        emitInfo(res.action, ep.lastLatency);
         if (!checkDone()) timer = setTimeout(tick, 100);
       })
       .catch(function (e) { console.error('[ACT] policy server unreachable:', e); stop('error', '连不上策略服务'); });
@@ -176,7 +226,9 @@
         stop('error', '连不上策略服务（确认 start.sh 正在运行）'); });
     console.log('[ACT] episode started; ACTDeploy.stop() to halt');
   }
-  function stop(reason, detail) { if (timer) { clearTimeout(timer); timer = null; } state.running = false;
+  function stop(reason, detail) { if (timer) { clearTimeout(timer); timer = null; }
+    if (ep) ep.returning = false;
+    state.running = false;
     setStatus(reason || 'stopped', detail); }
 
   window.ACTDeploy = { start: start, stop: stop, fk: fk,
