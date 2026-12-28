@@ -3601,6 +3601,11 @@ var loadTimer=setInterval(function(){
 #actBtn{width:100%;padding:10px 0;border:0;border-radius:10px;background:#f97316;color:#fff;
  font-size:15px;font-weight:700;cursor:pointer}
 #actBtn:hover{background:#ea580c}
+#actMode{display:flex;gap:6px;margin-bottom:8px}
+#actMode button{flex:1;padding:6px 0;border:1px solid #e5e7eb;border-radius:8px;background:#fff;
+ color:#6b7280;font-size:12.5px;font-weight:600;cursor:pointer}
+#actMode button.on{border-color:#f97316;background:#fff7ed;color:#ea580c}
+#actHint{font-size:11px;color:#9ca3af;margin:-2px 0 8px;line-height:1.5}
 #actBtn.running{background:#374151}
 #actStatus{margin-top:9px;font-size:13px;color:#374151;min-height:18px}
 #actStatus.ok{color:#16a34a;font-weight:700}
@@ -3619,6 +3624,11 @@ var loadTimer=setInterval(function(){
 <div id="actPanel">
   <div class="actTitle">🤖 ACT 模型控制</div>
   <div class="actSub">左臂抓苹果放到盘子上（模型闭环）</div>
+  <div id="actMode">
+    <button id="actModeRandom" class="on">随机摆放</button>
+    <button id="actModeCurrent">用当前摆放</button>
+  </div>
+  <div id="actHint"></div>
   <button id="actBtn">▶ 开始</button>
   <div id="actStatus">状态：未启动</div>
   <div id="actInfo">
@@ -3664,8 +3674,23 @@ var loadTimer=setInterval(function(){
     el('aiDist').textContent=info.dist.toFixed(3)+'（成功 <0.30）';
     el('aiLat').textContent=Math.round(info.latencyMs)+' ms';
   });
+  var mode='random';
+  try{ mode=localStorage.getItem('actMode')||'random'; }catch(e){}
+  var hint=document.getElementById('actHint');
+  function setMode(m){
+    mode=m;
+    document.getElementById('actModeRandom').classList.toggle('on',m==='random');
+    document.getElementById('actModeCurrent').classList.toggle('on',m==='current');
+    hint.textContent=m==='current'
+      ? '先把苹果和盘子拖到想测的位置再开始；场景会切到 Studio（训练场景），物体位置不变。'
+      : '开始时清空桌面，按训练分布随机摆放苹果和盘子。';
+    try{ localStorage.setItem('actMode',m); }catch(e){}
+  }
+  document.getElementById('actModeRandom').addEventListener('click',function(){ setMode('random'); });
+  document.getElementById('actModeCurrent').addEventListener('click',function(){ setMode('current'); });
+  setMode(mode);
   btn.addEventListener('click',function(){
-    if(running){ ACTDeploy.stop(); } else { ACTDeploy.start(); }
+    if(running){ ACTDeploy.stop(); } else { ACTDeploy.start({mode:mode}); }
   });
 })();
 </script>

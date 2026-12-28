@@ -66,7 +66,7 @@
   }
   function stateVec() { return armL.q.concat([armL.gripOpen], armR.q, [armR.gripOpen]); }
 
-  function setupEpisode() {
+  function setupEpisode(mode) {
     /* Training data was collected in the studio room (inject.js setRoom('studio')),
        with head h~88-102/tilt~56-64/pan~-4..4 and zero arm-base offset.
        The page defaults to Christmas, so force the collection conditions or
@@ -74,20 +74,46 @@
     setRoom('studio');
     state.head = { h: 95, tilt: 60, pan: 0 }; updateHeadCam();
     state.armOff = { lf: 0, ls: 0, rf: 0, rs: 0 };
-    histLock = true; clearObjects(true); histLock = false;
+    var apple, plate, note = '';
+    if (mode === 'current') {
+      /* use the table as-is: nearest apple/plate to the left arm wins */
+      var bp = armBasePos(armL);
+      var pick = function (type) {
+        var cands = state.objects.filter(function (o) { return o.type === type; });
+        cands.sort(function (a, b) {
+          var da = Math.hypot(a.group.position.x - bp.x, a.group.position.z - bp.z);
+          var db = Math.hypot(b.group.position.x - bp.x, b.group.position.z - bp.z);
+          return da - db;
+        });
+        return { inst: cands[0] || null, count: cands.length };
+      };
+      var pa = pick('apple'), pp2 = pick('plate');
+      if (!pa.inst || !pp2.inst) {
+        var missing = [!pa.inst && '苹果', !pp2.inst && '盘子'].filter(Boolean).join('和');
+        return { error: '桌面上没有' + missing + '，请先从物体库添加' };
+      }
+      apple = pa.inst; plate = pp2.inst;
+      var d0 = Math.hypot(apple.group.position.x - plate.group.position.x,
+                          apple.group.position.z - plate.group.position.z);
+      if (d0 < 0.30) return { error: '苹果已经在盘子里了，请把苹果挪远一点再开始' };
+      if (pa.count > 1 || pp2.count > 1)
+        note = '多个苹果/盘子，已选离左臂最近的';
+    } else {
+      histLock = true; clearObjects(true); histLock = false;
+      var ax, az, px, pz, tries = 0;
+      do {  /* same randomization ranges as data collection */
+        ax = -2.55 + Math.random() * 1.60; az = 0.35 + Math.random() * 1.10;
+        px = -2.45 + Math.random() * 1.90; pz = 0.30 + Math.random() * 1.20;
+      } while (Math.hypot(ax - px, az - pz) < 0.95 && ++tries < 50);
+      apple = addObject('apple', ax, az, Math.random() * 6.28, null, true);
+      plate = addObject('plate', px, pz, Math.random() * 6.28, null, true);
+    }
     [armL, armR].forEach(function (arm) {
       arm.carry = null; arm.held = null; arm.loadTarget = 0; arm.floorY = null;
       arm.gripOpen = 1; arm.twist = 0; arm.gripAngleOff = 0;
       arm.vel.set(0, 0, 0);
       arm.cur.copy(arm.home); arm.pos.copy(arm.home); arm.target.copy(arm.home);
     });
-    var ax, az, px, pz, tries = 0;
-    do {  /* same randomization ranges as data collection */
-      ax = -2.55 + Math.random() * 1.60; az = 0.35 + Math.random() * 1.10;
-      px = -2.45 + Math.random() * 1.90; pz = 0.30 + Math.random() * 1.20;
-    } while (Math.hypot(ax - px, az - pz) < 0.95 && ++tries < 50);
-    var apple = addObject('apple', ax, az, Math.random() * 6.28, null, true);
-    var plate = addObject('plate', px, pz, Math.random() * 6.28, null, true);
     select(null);
     /* record this episode's start pose so the arm can return to it after
        a successful placement; grip starts at the expert's ~0.92 opening */
@@ -95,7 +121,7 @@
     solveArm(armL, armL.home);
     return { apple: apple, plate: plate, step: 0, grasped: false, released: false,
              startQ: armL.q.slice(0, 4), startGrip: armL.gripOpen,
-             returning: false, lastLatency: 0 };
+             returning: false, lastLatency: 0, note: note };
   }
 
   function applyAction(act) {
@@ -216,12 +242,13 @@
   function start(opts) {
     if (opts && opts.server) server = opts.server;
     stop();
-    ep = setupEpisode();
+    ep = setupEpisode(opts && opts.mode);
+    if (ep.error) { setStatus('error', ep.error); ep = null; return; }
     state.running = true; state.runCancel = false;
     setStatus('connecting');
     fetch(server + '/reset', { method: 'POST' })
       .then(function (r) { if (!r.ok) throw new Error('reset ' + r.status);
-        setStatus('running'); timer = setTimeout(tick, 50); })
+        setStatus('running', ep.note); timer = setTimeout(tick, 50); })
       .catch(function (e) { console.error('[ACT] policy server unreachable:', e);
         stop('error', '连不上策略服务（确认 start.sh 正在运行）'); });
     console.log('[ACT] episode started; ACTDeploy.stop() to halt');
