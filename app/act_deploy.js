@@ -24,7 +24,7 @@
   var QMIN = [-3.85, 0.70, -2.75, 0.55], QMAX = [-2.25, 2.10, -0.85, 1.55];
   var MAX_DQ = 0.30;           /* rad per 0.1 s step, rate limit */
   var timer = null, renderer = null, ep = null;
-  var statusCb = null;
+  var statusCb = null, infoCb = null;
   function setStatus(s, detail){ if(statusCb) try{ statusCb(s, detail||''); }catch(e){} }
 
   function fk(arm, q) {
@@ -89,7 +89,7 @@
     var apple = addObject('apple', ax, az, Math.random() * 6.28, null, true);
     var plate = addObject('plate', px, pz, Math.random() * 6.28, null, true);
     select(null);
-    return { apple: apple, plate: plate, step: 0, grasped: false };
+    return { apple: apple, plate: plate, step: 0, grasped: false, released: false };
   }
 
   function applyAction(act) {
@@ -117,7 +117,7 @@
       var pp = ep.plate.group.position;
       armL.carry.floorY = Math.hypot(ap.x - pp.x, ap.z - pp.z) < 0.35 ? pp.y + 0.055 : 0;
       if (armL.gripOpen > contactOpen(ep.apple, armL) + 0.12) {
-        armL.carry = null; armL.loadTarget = 0;
+        armL.carry = null; armL.loadTarget = 0; ep.released = true;
         console.log('[ACT] released at step', ep.step);
       }
     }
@@ -134,15 +134,31 @@
     return false;
   }
 
+  function emitInfo(act, latencyMs) {
+    if (!infoCb || !ep) return;
+    var ap = ep.apple.group.position, pp = ep.plate.group.position;
+    var contact = contactOpen(ep.apple, armL);
+    try { infoCb({
+      step: ep.step, elapsed: ep.step / 10,
+      gripOpen: armL.gripOpen, contactOpen: contact, releaseOpen: contact + 0.12,
+      q: [act[0], act[1], act[2], act[3]], gripTarget: act[6],
+      dist: Math.hypot(ap.x - pp.x, ap.z - pp.z),
+      graspState: armL.carry ? '已夹住' : (ep.released ? '已释放' : '未抓取'),
+      latencyMs: latencyMs
+    }); } catch (e) {}
+  }
+
   var server = 'http://127.0.0.1:8765';
   function tick() {
     var body = JSON.stringify({ images: renderCams(), state: stateVec() });
+    var t0 = performance.now();
     fetch(server + '/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!timer) return;
         ep.step++;
         applyAction(res.action);
+        emitInfo(res.action, performance.now() - t0);
         if (!checkDone()) timer = setTimeout(tick, 100);
       })
       .catch(function (e) { console.error('[ACT] policy server unreachable:', e); stop('error', '连不上策略服务'); });
@@ -165,6 +181,7 @@
 
   window.ACTDeploy = { start: start, stop: stop, fk: fk,
     onStatus: function (cb) { statusCb = cb; },
+    onInfo: function (cb) { infoCb = cb; },
     isRunning: function () { return !!timer; } };
   console.log('[ACT] loaded');
 })();

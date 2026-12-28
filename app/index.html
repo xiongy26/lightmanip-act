@@ -39,8 +39,6 @@ input{font-family:inherit}
 .trBtn{height:38px;padding:0 13px;border-radius:10px;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .trBtn.icon{width:38px;padding:0;justify-content:center;font-size:16px}
 .trBtn:hover{background:#fff}
-#apiBtn .dot{width:8px;height:8px;border-radius:50%;border:1.6px solid #9a9aa0;display:inline-block}
-#apiBtn.set .dot{background:#2e9e4f;border-color:#2e9e4f}
 #sharePop{position:fixed;top:58px;right:12px;z-index:60;width:min(340px,calc(100vw - 24px));padding:16px;display:none}
 #sharePop.open{display:block}
 #sharePop h3{font-size:15px;margin-bottom:10px}
@@ -178,23 +176,9 @@ input{font-family:inherit}
 .sliderRow .slHead{display:flex;justify-content:space-between;font-size:13.5px;font-weight:600;margin-bottom:7px}
 .sliderRow .slVal{color:var(--orange-d);font-variant-numeric:tabular-nums}
 .sliderRow input[type=range]{width:100%;height:36px;accent-color:var(--orange);cursor:pointer}
-.apiCopyRow{display:flex;gap:9px}
-.apiCopyRow button{flex:1;height:42px;border:1px solid var(--line);border-radius:11px;font-weight:700;font-size:13.5px;background:#fff}
-.apiCopyRow button:hover{border-color:var(--orange);color:var(--orange-d)}
 .wideBtn{width:100%;height:44px;border-radius:11px;border:1px solid var(--line);font-weight:700;font-size:14px;background:#fff;margin-top:10px}
 .wideBtn:hover{background:#f6f6f6}
 #speedResult{font-size:13px;color:var(--muted);text-align:center;margin-top:9px;min-height:18px}
-#apiModal{position:fixed;inset:0;z-index:90;background:rgba(18,18,22,.45);display:none;align-items:center;justify-content:center;padding:18px}
-#apiModal.open{display:flex}
-#apiCard{width:min(420px,100%);padding:24px;border-radius:18px;background:#fff}
-#apiCard h2{font-size:18px;margin-bottom:8px}
-#apiCard p{font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px}
-#apiInput{width:100%;height:46px;border:1px solid #d9d9de;border-radius:11px;padding:0 14px;font-size:14.5px;outline:none}
-#apiInput:focus{border-color:var(--orange)}
-#apiBtns{display:flex;gap:10px;margin-top:18px}
-#apiCancel{flex:1;height:44px;border-radius:11px;border:1px solid var(--line);font-weight:700}
-#apiSave{flex:1;height:44px;border-radius:11px;background:var(--orange);color:#fff;font-weight:700}
-#apiSave:disabled{background:#e5c9b8;cursor:not-allowed}
 #toast{position:fixed;top:66px;left:50%;transform:translate(-50%,-16px);z-index:120;background:#17181a;color:#fff;font-size:13.5px;font-weight:600;padding:11px 19px;border-radius:22px;opacity:0;pointer-events:none;transition:all .35s;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.3)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #errBox{position:fixed;left:12px;bottom:12px;z-index:300;background:#7a1414;color:#fff;font-size:12px;padding:10px 14px;border-radius:10px;display:none;max-width:80vw;white-space:pre-wrap}
@@ -202,7 +186,6 @@ input{font-family:inherit}
 @media (max-width:860px){
   #topLeft .brand{display:none}
   .roomBtn{padding:7px 8px;font-size:12.5px}
-  #apiBtn span.lbl{display:none}
   #topRight{top:60px}
   #objFab,#camFab{top:108px}
   #objPanel{width:min(272px,84vw);top:108px;bottom:auto;max-height:calc(100dvh - 300px)}
@@ -238,7 +221,6 @@ input{font-family:inherit}
 
 <div id="topRight">
   <button id="langBtn" class="trBtn card">中文</button>
-  <button id="apiBtn" class="trBtn card"><span class="dot"></span><span class="lbl" id="apiLbl">No API key</span></button>
   <button id="shareBtn" class="trBtn icon card" title="Share" aria-label="Share">⇪</button>
   <button id="settingsBtn" class="trBtn icon card" title="Settings" aria-label="Settings">⚙</button>
 </div>
@@ -398,31 +380,12 @@ input{font-family:inherit}
       <input type="range" id="armRS" min="-37" max="31" value="0"></div>
   </div>
   <div class="setSec">
-    <h3 data-i18n="api_scene">Use this scene from the API</h3>
-    <div class="apiCopyRow">
-      <button id="copyPy">Copy Python</button>
-      <button id="copyCurl">Copy cURL</button>
-    </div>
-  </div>
-  <div class="setSec">
     <h3 data-i18n="tools">Tools</h3>
     <button class="wideBtn" id="speedBtn" data-i18n="speed_test">Speed test</button>
     <div id="speedResult"></div>
     <button class="wideBtn" id="resetViewBtn" data-i18n="reset_view">Reset view</button>
   </div>
 </aside>
-
-<div id="apiModal">
-  <div id="apiCard">
-    <h2 data-i18n="api_title">Add your API key</h2>
-    <p data-i18n="api_desc">Runs in this replica are simulated locally in your browser. A key you enter here is kept only in this tab and is never sent anywhere.</p>
-    <input id="apiInput" type="password" placeholder="lr-…" autocomplete="off">
-    <div id="apiBtns">
-      <button id="apiCancel" data-i18n="cancel">Cancel</button>
-      <button id="apiSave" disabled data-i18n="save_key">Save key</button>
-    </div>
-  </div>
-</div>
 
 <div id="toast"></div>
 <div id="errBox"></div>
@@ -455,9 +418,7 @@ behaviour:"Behaviour",think_ahead:"Think ahead",think_ahead_d:"Plan the whole mo
 move_while:"Move objects while it runs",move_while_d:"Let you drag objects during a run.",
 head_cam:"Head camera",height:"Height",tilt:"Tilt",pan:"Pan",arm_bases:"Arm bases",
 arm_lf:"Left arm forward",arm_ls:"Left arm sideways",arm_rf:"Right arm forward",arm_rs:"Right arm sideways",
-api_scene:"Use this scene from the API",tools:"Tools",speed_test:"Speed test",reset_view:"Reset view",
-api_title:"Add your API key",api_desc:"Runs in this replica are simulated locally in your browser. A key you enter here is kept only in this tab and is never sent anywhere.",
-cancel:"Cancel",save_key:"Save key",no_key:"No API key",key_set:"API key set",
+tools:"Tools",speed_test:"Speed test",reset_view:"Reset view",
 cmd_ph:"e.g. Put the apple on the plate using the left arm…",no_match:"No matching object on the table — add one or pick a chip.",
 out_of_reach:"That is out of the arm's reach — move it closer to the robot.",
 done:"Done ✓",stopped:"Stopped",copied_toast:"Copied to clipboard",layout_reset:"Robot layout reset",
@@ -489,9 +450,7 @@ behaviour:"行为",think_ahead:"提前规划",think_ahead_d:"移动前先规划�
 move_while:"运行时可移动物体",move_while_d:"运行过程中允许拖动物体。",
 head_cam:"头部相机",height:"高度",tilt:"俯仰",pan:"水平转动",arm_bases:"机械臂底座",
 arm_lf:"左臂前后",arm_ls:"左臂左右",arm_rf:"右臂前后",arm_rs:"右臂左右",
-api_scene:"通过 API 使用此场景",tools:"工具",speed_test:"速度测试",reset_view:"重置视角",
-api_title:"添加你的 API key",api_desc:"本复现的运行在浏览器本地模拟。你输入的 key 只保存在当前标签页，不会发送到任何地方。",
-cancel:"取消",save_key:"保存 key",no_key:"未设置 API key",key_set:"已设置 API key",
+tools:"工具",speed_test:"速度测试",reset_view:"重置视角",
 cmd_ph:"例如：用左臂把苹果放到盘子上…",no_match:"桌上没有匹配的物体——先添加一个，或点选 chip。",
 out_of_reach:"那个位置超出机械臂的工作范围——把它挪近一点。",
 done:"完成 ✓",stopped:"已停止",copied_toast:"已复制到剪贴板",layout_reset:"机器人布局已重置",
@@ -582,7 +541,7 @@ function objName(def){return LANG==="zh"?def.zh:def.en;}
 
 /* ================= state ================= */
 var state={room:"christmas",objects:[],selected:null,nextId:1,running:false,runCancel:false,assembly:false,assemblyCmdPreset:false,
-  thinkAhead:true,moveWhile:false,apiSet:false,quality:"auto",
+  thinkAhead:true,moveWhile:false,quality:"auto",
   head:{h:95,tilt:60,pan:0},armOff:{lf:0,ls:0,rf:0,rs:0}};
 var TABLE={x:3.45,zMin:-1.15,zMax:1.95,topY:0};
 var fixtureGroup=null,assemblyProps=null; /* screw-assembly fixture, built lazily */
@@ -2408,7 +2367,6 @@ document.addEventListener("keydown",function(ev){
   var typing=tag==="INPUT"||tag==="TEXTAREA"||(ev.target&&ev.target.isContentEditable);
   if(ev.key==="Escape"&&state.running&&!typing){runCommand();return;}
   if(ev.key==="Enter"&&!typing&&!ev.shiftKey&&!ev.metaKey&&!ev.ctrlKey){
-    if($("apiModal").classList.contains("open"))return;
     ev.preventDefault();runCommand();
   }
 });
@@ -3337,7 +3295,7 @@ async function assemblyCancelCleanup(){
   }));
 }
 
-/* ================= settings / api / share ================= */
+/* ================= settings / share ================= */
 $("settingsBtn").onclick=function(){
   $("settingsPanel").classList.add("open");
   frustumLines.visible=true;
@@ -3399,16 +3357,6 @@ function applyQuality(){
   renderer.shadowMap.enabled=state.quality!=="low";
   scene.traverse(function(m){if(m.material)m.material.needsUpdate=true;});
 }
-$("copyPy").onclick=function(){
-  var objs=state.objects.map(function(o){return '"'+o.def.en+'"';}).join(", ");
-  copyText("from lightmanip import Playground\n\npg = Playground(room=\""+state.room+"\")\n"+
-    "pg.set_objects(["+objs+"])\nresult = pg.run(\""+cmdText().replace(/"/g,"")+"\")\nprint(result.status)");
-};
-$("copyCurl").onclick=function(){
-  copyText("curl -X POST https://api.lightorigins.com/v1/playground/run \\\n"+
-    "  -H \"Authorization: Bearer $LIGHT_API_KEY\" \\\n"+
-    "  -d '{\"room\":\""+state.room+"\",\"instruction\":\""+cmdText().replace(/'/g,"")+"\"}'");
-};
 $("speedBtn").onclick=function(){
   $("speedResult").textContent="…";
   setTimeout(function(){
@@ -3419,21 +3367,6 @@ $("speedBtn").onclick=function(){
 };
 $("resetViewBtn").onclick=resetView;
 
-/* API key modal (kept in memory only) */
-$("apiBtn").onclick=function(){$("apiModal").classList.add("open");setTimeout(function(){$("apiInput").focus();},60);};
-$("apiCancel").onclick=function(){$("apiModal").classList.remove("open");};
-$("apiModal").addEventListener("click",function(ev){if(ev.target===this)this.classList.remove("open");});
-$("apiInput").addEventListener("input",function(){$("apiSave").disabled=!this.value.trim();});
-$("apiSave").onclick=function(){
-  state.apiSet=true;
-  $("apiInput").value="";$("apiSave").disabled=true;
-  $("apiModal").classList.remove("open");
-  syncApiBtn();toast(T("key_set"));
-};
-function syncApiBtn(){
-  $("apiBtn").classList.toggle("set",state.apiSet);
-  $("apiLbl").textContent=state.apiSet?T("key_set"):T("no_key");
-}
 /* share */
 $("shareBtn").onclick=function(){$("sharePop").classList.toggle("open");};
 $("copyShare").onclick=function(){
@@ -3452,7 +3385,7 @@ function applyLang(){
   $("search").placeholder=T("search");
   $("cmd").dataset.ph=T("cmd_ph");
   $("langBtn").textContent=LANG==="zh"?"EN":"中文";
-  renderCats();renderGrid();updateCount();syncApiBtn();syncRunBtn();refreshActionPanel();
+  renderCats();renderGrid();updateCount();syncRunBtn();refreshActionPanel();
   if(state.assembly&&state.assemblyCmdPreset)setCommand([assemblyPresetText()]);
   /* re-label chips */
   cmdChips().forEach(function(chip){
@@ -3661,7 +3594,7 @@ var loadTimer=setInterval(function(){
 <!-- ACT model control panel (integrated) -->
 <style>
 #actPanel{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(255,255,255,.96);
- border:2px solid #f97316;border-radius:14px;padding:12px 14px;width:230px;
+ border:2px solid #f97316;border-radius:14px;padding:12px 14px;width:300px;
  box-shadow:0 8px 28px rgba(0,0,0,.18);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 #actPanel .actTitle{font-size:15px;font-weight:700;color:#1f2937;margin-bottom:2px}
 #actPanel .actSub{font-size:12px;color:#6b7280;margin-bottom:10px}
@@ -3672,12 +3605,34 @@ var loadTimer=setInterval(function(){
 #actStatus{margin-top:9px;font-size:13px;color:#374151;min-height:18px}
 #actStatus.ok{color:#16a34a;font-weight:700}
 #actStatus.bad{color:#dc2626;font-weight:700}
+#actInfo{margin-top:10px;border-top:1px solid #f3f4f6;padding-top:9px;
+ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:#374151;line-height:1.75}
+#actInfo .row{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+#actInfo .k{color:#9ca3af}
+#actInfo .v{font-weight:600;text-align:right}
+#gripBar{position:relative;height:8px;background:#f3f4f6;border-radius:4px;margin:3px 0 1px}
+#gripFill{position:absolute;left:0;top:0;bottom:0;width:0;background:#f97316;border-radius:4px}
+#gripBar .mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:#374151}
+#gripBar .mark.rel{background:#16a34a}
+#actInfo .legend{display:flex;justify-content:space-between;color:#9ca3af;font-size:10.5px}
 </style>
 <div id="actPanel">
   <div class="actTitle">🤖 ACT 模型控制</div>
   <div class="actSub">左臂抓苹果放到盘子上（模型闭环）</div>
   <button id="actBtn">▶ 开始</button>
   <div id="actStatus">状态：未启动</div>
+  <div id="actInfo">
+    <div class="row"><span class="k">步数 / 时间</span><span class="v" id="aiStep">—</span></div>
+    <div class="row"><span class="k">抓取状态</span><span class="v" id="aiGrasp">—</span></div>
+    <div class="row"><span class="k">夹爪开度</span><span class="v" id="aiGrip">—</span></div>
+    <div id="gripBar"><div id="gripFill"></div><div class="mark" id="gripMarkContact" style="display:none"></div><div class="mark rel" id="gripMarkRelease" style="display:none"></div></div>
+    <div class="legend"><span>0 闭</span><span id="aiGripThresh">接触 — · 释放 —</span><span>1 开</span></div>
+    <div class="row"><span class="k">q1 q2</span><span class="v" id="aiQ12">—</span></div>
+    <div class="row"><span class="k">q3 q4</span><span class="v" id="aiQ34">—</span></div>
+    <div class="row"><span class="k">grip 目标</span><span class="v" id="aiGripTgt">—</span></div>
+    <div class="row"><span class="k">苹果-盘子距离</span><span class="v" id="aiDist">—</span></div>
+    <div class="row"><span class="k">推理延迟</span><span class="v" id="aiLat">—</span></div>
+  </div>
 </div>
 <script src="act_deploy.js"></script>
 <script>
@@ -3691,6 +3646,23 @@ var loadTimer=setInterval(function(){
     btn.classList.toggle('running',running);
     st.textContent=(TEXT[s]||('状态：'+s))+(detail?'（'+detail+'）':'');
     st.className=(s==='success')?'ok':((s==='timeout'||s==='error')?'bad':'');
+  });
+  var el=function(id){return document.getElementById(id);};
+  var f2=function(v){return (v>=0?'+':'')+v.toFixed(2);};
+  ACTDeploy.onInfo(function(info){
+    el('aiStep').textContent=info.step+' 步 · '+info.elapsed.toFixed(1)+'s / 30s';
+    el('aiGrasp').textContent=info.graspState;
+    el('aiGrip').textContent=info.gripOpen.toFixed(3);
+    el('gripFill').style.width=Math.round(info.gripOpen*100)+'%';
+    var mc=el('gripMarkContact'), mr=el('gripMarkRelease');
+    mc.style.display='block'; mc.style.left='calc('+(info.contactOpen*100)+'% - 1px)';
+    mr.style.display='block'; mr.style.left='calc('+(info.releaseOpen*100)+'% - 1px)';
+    el('aiGripThresh').textContent='接触 '+info.contactOpen.toFixed(2)+' · 释放 '+info.releaseOpen.toFixed(2);
+    el('aiQ12').textContent=f2(info.q[0])+'  '+f2(info.q[1]);
+    el('aiQ34').textContent=f2(info.q[2])+'  '+f2(info.q[3]);
+    el('aiGripTgt').textContent=info.gripTarget.toFixed(3);
+    el('aiDist').textContent=info.dist.toFixed(3)+'（成功 <0.30）';
+    el('aiLat').textContent=Math.round(info.latencyMs)+' ms';
   });
   btn.addEventListener('click',function(){
     if(running){ ACTDeploy.stop(); } else { ACTDeploy.start(); }
