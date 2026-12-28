@@ -6,6 +6,10 @@
         this whole file, then run:   ACTDeploy.start()
      3. ACTDeploy.stop() to halt. Each start() randomizes apple/plate inside the
         same distribution the demonstrations were collected from.
+     4. ACTDeploy.startBatch({count:20}) runs that many random-placement
+        episodes back to back and reports success/grasp rates plus failure
+        classes (panel button; per-episode lines + summary in the console
+        under [ACT-EVAL]). stop() during a batch aborts the whole batch.
 
    How it works: at 10 Hz it renders the same three cameras used in collection
    (256x192, wrist cameras at the pulled-back pose from inject.js — NOT the
@@ -24,8 +28,13 @@
   var QMIN = [-3.85, 0.70, -2.75, 0.55], QMAX = [-2.25, 2.10, -0.85, 1.55];
   var MAX_DQ = 0.30;           /* rad per 0.1 s step, rate limit */
   var timer = null, renderer = null, ep = null;
-  var statusCb = null, infoCb = null;
+  var releaseAssist = true;   /* panel toggle; see checkAssist() */
+  var statusCb = null, infoCb = null, evalCb = null;
+  var batch = null;      /* active batch eval: {total, results, gapMs, maxSteps, server, gapTimer} */
+  var lastEval = null;   /* summary + results of the last finished/aborted batch */
+  var gen = 0;           /* bumped on every halt/start so stale fetch callbacks no-op */
   function setStatus(s, detail){ if(statusCb) try{ statusCb(s, detail||''); }catch(e){} }
+  function emitEval(ev){ if(evalCb) try{ evalCb(ev); }catch(e){} }
 
   function fk(arm, q) {
     var D = Math.PI + q[1] - OFF - q[2];
@@ -122,8 +131,12 @@
     armL.gripOpen = 0.92;
     solveArm(armL, armL.home);
     return { apple: apple, plate: plate, step: 0, grasped: false, released: false,
+             appleStart: { x: apple.group.position.x, z: apple.group.position.z },
+             plateStart: { x: plate.group.position.x, z: plate.group.position.z },
              startQ: armL.q.slice(0, 4), startGrip: armL.gripOpen,
-             returning: false, lastLatency: 0, note: note };
+             returning: false, lastLatency: 0, note: note,
+             stillSteps: 0, prevQ: null, assisting: false, assistUsed: false,
+             assistGrip: 0, assistReleasedStep: -1, endReason: null };
   }
 
   function applyAction(act) {
@@ -157,14 +170,47 @@
     }
   }
 
+  /* Release assist: the model can stall holding the apple at the plate edge
+     (dist ~0.4, grip target never opens) because that state is absent from
+     the demonstrations. If it is carrying, close to the plate, low, and the
+     arm has been essentially still for ~1 s, force the gripper open smoothly
+     while holding pose. Fast motion or high carry resets the still timer, so
+     passing over the plate mid-transport never triggers it. */
+  function checkAssist(modelGrip) {
+    if (!releaseAssist || ep.assisting) return;
+    var ap = ep.apple.group.position, pp = ep.plate.group.position;
+    var d = Math.hypot(ap.x - pp.x, ap.z - pp.z);
+    var dq = ep.prevQ ? Math.max.apply(null, armL.q.slice(0, 4).map(function (v, i) {
+      return Math.abs(v - ep.prevQ[i]); })) : 1;
+    var releaseOpen = contactOpen(ep.apple, armL) + 0.12;
+    if (armL.carry && d < 0.45 && ap.y < 0.50 && dq < 0.015 && modelGrip <= releaseOpen) {
+      ep.stillSteps++;
+      if (ep.stillSteps >= 10) {
+        ep.assisting = true; ep.assistUsed = true; ep.assistGrip = armL.gripOpen;
+        console.log('[ACT] release assist triggered at step', ep.step,
+                    'dist', d.toFixed(3), 'appleY', ap.y.toFixed(3));
+        setStatus('assist', '距离 ' + d.toFixed(2));
+      }
+    } else ep.stillSteps = 0;
+  }
+
   function checkDone() {
     var ap = ep.apple.group.position, pp = ep.plate.group.position;
     var d = Math.hypot(ap.x - pp.x, ap.z - pp.z);
     if (!armL.carry && ep.grasped && d < 0.30 && ap.y > 0.02 && ap.y < 0.16) {
-      console.log('[ACT] SUCCESS in', (ep.step / 10).toFixed(1), 's, apple-plate dist', d.toFixed(3));
+      console.log('[ACT] SUCCESS in', (ep.step / 10).toFixed(1), 's, apple-plate dist', d.toFixed(3),
+                  ep.assistUsed ? '(release assist)' : '');
+      ep.endReason = 'success'; startReturn(); return true;
+    }
+    if (ep.assistReleasedStep >= 0 && ep.step - ep.assistReleasedStep >= 5) {
+      /* assist let go but the apple settled at the plate edge: end the
+         episode (with return) instead of stalling to timeout */
+      console.log('[ACT] assist released at plate edge, dist', d.toFixed(3));
+      ep.endReason = d < 0.30 ? 'success' : 'assist_edge';
       startReturn(); return true;
     }
-    if (ep.step >= 300) { console.log('[ACT] timeout 30 s, apple-plate dist', d.toFixed(3)); stop('timeout'); return true; }
+    var maxSteps = ep.maxSteps || 300;
+    if (ep.step >= maxSteps) { console.log('[ACT] timeout', (maxSteps / 10) + ' s, apple-plate dist', d.toFixed(3)); stop('timeout'); return true; }
     return false;
   }
 
@@ -173,8 +219,12 @@
      stop() (panel button) interrupts it like any other phase. */
   function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
   function startReturn() {
-    ep.returning = true;
-    setStatus('returning', (ep.step / 10).toFixed(1) + 's');
+    ep.returning = true; ep.assisting = false;
+    if (ep.endReason === 'assist_edge')
+      setStatus('assist_returning', '距离 ' +
+        Math.hypot(ep.apple.group.position.x - ep.plate.group.position.x,
+                   ep.apple.group.position.z - ep.plate.group.position.z).toFixed(2));
+    else setStatus('returning', (ep.step / 10).toFixed(1) + 's' + (ep.assistUsed ? '，释放辅助' : ''));
     var liftFrom = armL.cur.clone();
     var liftTo = liftFrom.clone(); liftTo.y += 0.55;
     var phase = 0, t = 0;              /* phase 0: lift 0.6s, phase 1: return 1.4s, phase 2: settle */
@@ -201,7 +251,11 @@
           if (err < 0.01 || t >= dur) {
             ep.returning = false;
             console.log('[ACT] returned to start pose, q err', err.toFixed(4));
-            stop('success', (ep.step / 10).toFixed(1) + 's');
+            if (ep.endReason === 'assist_edge')
+              stop('assist_edge', '距离 ' +
+                Math.hypot(ep.apple.group.position.x - ep.plate.group.position.x,
+                           ep.apple.group.position.z - ep.plate.group.position.z).toFixed(2));
+            else stop('success', (ep.step / 10).toFixed(1) + 's' + (ep.assistUsed ? '，释放辅助' : ''));
             return;
           }
         }
@@ -227,42 +281,192 @@
 
   var server = 'http://127.0.0.1:8765';
   function tick() {
+    var myGen = gen;
     var body = JSON.stringify({ images: renderCams(), state: stateVec() });
     var t0 = performance.now();
     fetch(server + '/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!timer) return;
+        if (myGen !== gen || !timer) return;   /* stopped / superseded while in flight */
         ep.step++;
-        applyAction(res.action);
+        var act = res.action;
+        if (ep.assisting) {
+          /* hold pose, ramp gripper open to 0.55 regardless of model output */
+          ep.assistGrip = Math.min(0.55, ep.assistGrip + 0.07);
+          act = armL.q.slice(0, 4).concat([0, 0, ep.assistGrip]);
+        }
+        applyAction(act);
+        if (ep.assisting && !armL.carry && ep.assistReleasedStep < 0)
+          ep.assistReleasedStep = ep.step;
         ep.lastLatency = performance.now() - t0;
-        emitInfo(res.action, ep.lastLatency);
+        emitInfo(act, ep.lastLatency);
+        checkAssist(res.action[6]);
+        ep.prevQ = armL.q.slice(0, 4);
         if (!checkDone()) timer = setTimeout(tick, 100);
       })
-      .catch(function (e) { console.error('[ACT] policy server unreachable:', e); stop('error', '连不上策略服务'); });
+      .catch(function (e) { if (myGen !== gen) return;
+        console.error('[ACT] policy server unreachable:', e); stop('error', '连不上策略服务'); });
   }
-  function start(opts) {
+
+  /* Low-level halt of the current episode only. Batch bookkeeping lives in
+     stop()/finishBatchEpisode()/abortBatch() — never call stop() from inside
+     start paths, or a batch would read it as a user abort. */
+  function halt(reason, detail) {
+    gen++;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (ep) ep.returning = false;
+    state.running = false;
+    setStatus(reason || 'stopped', detail);
+  }
+
+  function startEpisode(opts, fromBatch) {
     if (opts && opts.server) server = opts.server;
-    stop();
+    gen++;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (ep) ep.returning = false;
     ep = setupEpisode(opts && opts.mode);
-    if (ep.error) { setStatus('error', ep.error); ep = null; return; }
+    if (ep.error) {
+      var msg = ep.error; ep = null;
+      if (fromBatch) abortBatch('error', msg); else setStatus('error', msg);
+      return;
+    }
+    if (opts && opts.maxSteps) ep.maxSteps = opts.maxSteps;  /* test hook; panel keeps 300 */
     state.running = true; state.runCancel = false;
     setStatus('connecting');
+    var myGen = gen;
     fetch(server + '/reset', { method: 'POST' })
       .then(function (r) { if (!r.ok) throw new Error('reset ' + r.status);
+        if (myGen !== gen) return;
         setStatus('running', ep.note); timer = setTimeout(tick, 50); })
-      .catch(function (e) { console.error('[ACT] policy server unreachable:', e);
+      .catch(function (e) { if (myGen !== gen) return;
+        console.error('[ACT] policy server unreachable:', e);
         stop('error', '连不上策略服务（确认 start.sh 正在运行）'); });
     console.log('[ACT] episode started; ACTDeploy.stop() to halt');
   }
-  function stop(reason, detail) { if (timer) { clearTimeout(timer); timer = null; }
-    if (ep) ep.returning = false;
-    state.running = false;
-    setStatus(reason || 'stopped', detail); }
+  function start(opts) {
+    if (batch) abortBatch('user');   /* manual single start supersedes a batch */
+    startEpisode(opts, false);
+  }
 
-  window.ACTDeploy = { start: start, stop: stop, fk: fk,
+  /* ---- batch evaluation ---- */
+  function episodeResult(outcome) {
+    var ap = ep.apple.group.position, pp = ep.plate.group.position;
+    var success = outcome === 'success';
+    return { index: batch ? batch.results.length + 1 : 1, outcome: outcome,
+      success: success, grasped: ep.grasped, released: ep.released, steps: ep.step,
+      assist: ep.assistUsed,
+      finalDist: Math.hypot(ap.x - pp.x, ap.z - pp.z),
+      appleStart: ep.appleStart, plateStart: ep.plateStart,
+      failClass: success ? null : (ep.grasped ? '抓起未放入' : '未抓起') };
+  }
+  function summarize(results, total) {
+    var s = { total: total, completed: results.length, successes: 0, graspedCount: 0,
+              failNoGrasp: 0, failGraspNoPlace: 0, avgSuccessSteps: null, assistCount: 0 };
+    var stepSum = 0;
+    results.forEach(function (r) {
+      if (r.success) { s.successes++; stepSum += r.steps; }
+      if (r.grasped) s.graspedCount++;
+      if (r.assist) s.assistCount++;
+      if (r.failClass === '未抓起') s.failNoGrasp++;
+      if (r.failClass === '抓起未放入') s.failGraspNoPlace++;
+    });
+    if (s.successes) s.avgSuccessSteps = stepSum / s.successes;
+    return s;
+  }
+  function fmtPos(p) { return '(' + p.x.toFixed(2) + ',' + p.z.toFixed(2) + ')'; }
+  function logEpisode(r, total) {
+    console.log('[ACT-EVAL] ep ' + r.index + '/' + total + ' ' +
+      (r.success ? 'success' : 'fail ' + r.failClass) +
+      ' steps=' + r.steps + ' grasped=' + r.grasped + ' released=' + r.released +
+      ' assist=' + !!r.assist +
+      ' finalDist=' + r.finalDist.toFixed(3) +
+      ' appleStart=' + fmtPos(r.appleStart) + ' plateStart=' + fmtPos(r.plateStart));
+  }
+  function logSummary(s, tag) {
+    var pct = function (n) { return s.completed ? Math.round(100 * n / s.completed) + '%' : '—'; };
+    console.log('[ACT-EVAL] summary' + (tag ? ' ' + tag : '') +
+      ' completed=' + s.completed + '/' + s.total +
+      ' success=' + s.successes + '/' + s.completed + ' (' + pct(s.successes) + ')' +
+      ' grasped=' + s.graspedCount + '/' + s.completed + ' (' + pct(s.graspedCount) + ')' +
+      ' fail未抓起=' + s.failNoGrasp + ' fail抓起未放入=' + s.failGraspNoPlace +
+      ' assist=' + s.assistCount +
+      ' avgSuccessSteps=' + (s.avgSuccessSteps === null ? '—' : s.avgSuccessSteps.toFixed(1)));
+  }
+  function evalEvent(type, extra) {
+    var s = summarize(batch ? batch.results : lastEval.results,
+                      batch ? batch.total : lastEval.summary.total);
+    var ev = { type: type, total: s.total, completed: s.completed,
+      current: Math.min(s.completed + 1, s.total), summary: s,
+      results: (batch ? batch.results : lastEval.results).slice() };
+    if (extra) for (var k in extra) ev[k] = extra[k];
+    return ev;
+  }
+  function nextBatchEpisode() {
+    if (!batch) return;
+    emitEval(evalEvent('progress'));
+    startEpisode({ mode: 'random', server: batch.server, maxSteps: batch.maxSteps }, true);
+  }
+  function finishBatchEpisode(reason, detail) {
+    var b = batch;
+    var r = episodeResult(reason);
+    b.results.push(r);
+    logEpisode(r, b.total);
+    halt(reason, detail);   /* panel still sees batch active via onEval state */
+    if (b.results.length >= b.total) {
+      batch = null;
+      lastEval = { summary: summarize(b.results, b.total), results: b.results, aborted: false };
+      logSummary(lastEval.summary);
+      emitEval(evalEvent('done'));
+    } else {
+      emitEval(evalEvent('progress'));
+      b.gapTimer = setTimeout(function () { if (batch === b) nextBatchEpisode(); }, b.gapMs);
+    }
+  }
+  function abortBatch(kind, detail) {   /* kind: 'user' | 'error' */
+    var b = batch; if (!b) return;
+    batch = null;
+    if (b.gapTimer) { clearTimeout(b.gapTimer); b.gapTimer = null; }
+    lastEval = { summary: summarize(b.results, b.total), results: b.results,
+                 aborted: true, abortKind: kind, detail: detail || '' };
+    halt(kind === 'error' ? 'error' : 'stopped',
+         kind === 'error' ? detail : '评测已中断');
+    logSummary(lastEval.summary, kind === 'error' ? 'aborted-error' : 'aborted');
+    emitEval(evalEvent(kind === 'error' ? 'error' : 'aborted', { detail: detail || '' }));
+  }
+  function startBatch(opts) {
+    opts = opts || {};
+    if (batch) return;
+    var count = parseInt(opts.count, 10);
+    if (!(count >= 1)) count = 20;
+    count = Math.min(count, 100);
+    batch = { total: count, results: [],
+              gapMs: opts.gapMs != null ? Math.max(0, opts.gapMs) : 800,
+              maxSteps: opts.maxSteps || null, server: opts.server, gapTimer: null };
+    console.log('[ACT-EVAL] batch started total=' + count + ' (random placement)');
+    nextBatchEpisode();
+  }
+
+  /* stop() is the single funnel for episode endings, distinguished by reason:
+     'success'/'timeout' = this episode finished (batch records + advances),
+     'error' = policy server unreachable (batch aborts, no chain of failures),
+     no reason/'stopped' = user pressed stop (batch aborts as a whole). */
+  function stop(reason, detail) {
+    if (batch) {
+      if (reason === 'success' || reason === 'timeout' || reason === 'assist_edge') { finishBatchEpisode(reason, detail); return; }
+      if (reason === 'error') { abortBatch('error', detail); return; }
+      abortBatch('user', detail); return;
+    }
+    halt(reason || 'stopped', detail);
+  }
+
+  window.ACTDeploy = { start: start, stop: stop, startBatch: startBatch, fk: fk,
     onStatus: function (cb) { statusCb = cb; },
     onInfo: function (cb) { infoCb = cb; },
-    isRunning: function () { return !!timer; } };
+    onEval: function (cb) { evalCb = cb; },
+    setReleaseAssist: function (v) { releaseAssist = !!v; },
+    getReleaseAssist: function () { return releaseAssist; },
+    isRunning: function () { return !!timer; },
+    isBatchRunning: function () { return !!batch; },
+    getLastEval: function () { return lastEval; } };
   console.log('[ACT] loaded');
 })();

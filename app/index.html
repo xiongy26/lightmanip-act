@@ -3606,7 +3606,19 @@ var loadTimer=setInterval(function(){
  color:#6b7280;font-size:12.5px;font-weight:600;cursor:pointer}
 #actMode button.on{border-color:#f97316;background:#fff7ed;color:#ea580c}
 #actHint{font-size:11px;color:#9ca3af;margin:-2px 0 8px;line-height:1.5}
+#actAssistRow{display:flex;align-items:center;gap:6px;font-size:12px;color:#374151;margin-bottom:8px;cursor:pointer}
+#actAssistRow input{accent-color:#f97316;width:15px;height:15px;cursor:pointer}
+#actAssistRow .sub{color:#9ca3af;font-size:11px}
 #actBtn.running{background:#374151}
+#actEvalBtn{width:100%;margin-top:8px;padding:8px 0;border:1.5px solid #f97316;border-radius:10px;background:#fff7ed;
+ color:#ea580c;font-size:13.5px;font-weight:700;cursor:pointer}
+#actEvalBtn:hover:not(:disabled){background:#ffedd5}
+#actEvalBtn:disabled{border-color:#e5e7eb;background:#f9fafb;color:#9ca3af;cursor:default}
+#actMode button:disabled{opacity:.45;cursor:default}
+#actEval{margin-top:9px;font-size:12.5px;color:#374151;line-height:1.65;white-space:pre-line}
+#actEval:empty{display:none}
+#actEval.done{color:#166534}
+#actEval.bad{color:#b91c1c}
 #actStatus{margin-top:9px;font-size:13px;color:#374151;min-height:18px}
 #actStatus.ok{color:#16a34a;font-weight:700}
 #actStatus.bad{color:#dc2626;font-weight:700}
@@ -3629,7 +3641,10 @@ var loadTimer=setInterval(function(){
     <button id="actModeCurrent">用当前摆放</button>
   </div>
   <div id="actHint"></div>
+  <label id="actAssistRow"><input type="checkbox" id="actAssist" checked>释放辅助<span class="sub">盘边僵持约 1 秒自动松手</span></label>
   <button id="actBtn">▶ 开始</button>
+  <button id="actEvalBtn">📊 批量评测 20 局</button>
+  <div id="actEval"></div>
   <div id="actStatus">状态：未启动</div>
   <div id="actInfo">
     <div class="row"><span class="k">步数 / 时间</span><span class="v" id="aiStep">—</span></div>
@@ -3648,14 +3663,57 @@ var loadTimer=setInterval(function(){
 <script>
 (function(){
   var btn=document.getElementById('actBtn'), st=document.getElementById('actStatus'), running=false;
+  var evalBtn=document.getElementById('actEvalBtn'), evalEl=document.getElementById('actEval');
+  var batchActive=false, mode='random';
+  try{ mode=localStorage.getItem('actMode')||'random'; }catch(e){}
   var TEXT={connecting:'状态：连接中…',running:'状态：运行中…',returning:'状态：成功 ✓ 回位中…',success:'状态：成功 ✓ 已回位',
+    assist:'状态：释放辅助触发，自动松手中…',assist_returning:'状态：释放辅助触发 · 已释放（盘边），回位中…',
+    assist_edge:'状态：已释放（盘边，释放辅助）✓ 已回位',
     timeout:'状态：失败（30 秒超时）',error:'状态：失败',stopped:'状态：已停止'};
+  function refreshControls(){
+    var busy=running||batchActive;
+    btn.textContent=batchActive?'■ 停止评测':(running?'■ 停止':'▶ 开始');
+    btn.classList.toggle('running',busy);
+    evalBtn.disabled=busy||mode!=='random';
+    evalBtn.title=mode!=='random'?'批量评测只支持随机摆放':'连跑 20 局随机摆放，汇总成功率';
+    document.getElementById('actModeRandom').disabled=batchActive;
+    document.getElementById('actModeCurrent').disabled=batchActive;
+  }
   ACTDeploy.onStatus(function(s,detail){
-    running=(s==='connecting'||s==='running'||s==='returning');
-    btn.textContent=running?'■ 停止':'▶ 开始';
-    btn.classList.toggle('running',running);
+    running=(s==='connecting'||s==='running'||s==='returning'||s==='assist'||s==='assist_returning');
     st.textContent=(TEXT[s]||('状态：'+s))+(detail?'（'+detail+'）':'');
-    st.className=(s==='success'||s==='returning')?'ok':((s==='timeout'||s==='error')?'bad':'');
+    st.className=(s==='success'||s==='returning'||s==='assist_edge')?'ok':((s==='timeout'||s==='error')?'bad':'');
+    refreshControls();
+  });
+  function evalSummaryText(s){
+    var pct=function(n){ return s.completed?Math.round(100*n/s.completed)+'%':'—'; };
+    return '成功 '+s.successes+'/'+s.completed+'（'+pct(s.successes)+'）· 抓起率 '+
+      s.graspedCount+'/'+s.completed+'（'+pct(s.graspedCount)+'）\n'+
+      '失败：未抓起 '+s.failNoGrasp+' · 抓起未放入 '+s.failGraspNoPlace+
+      (s.avgSuccessSteps===null?'':' · 成功局平均 '+Math.round(s.avgSuccessSteps)+' 步')+
+      (s.assistCount?' · 释放辅助 '+s.assistCount+' 局':'')+'\n'+
+      '明细在控制台 [ACT-EVAL]，可复制发我';
+  }
+  ACTDeploy.onEval(function(ev){
+    if(ev.type==='progress'){
+      batchActive=true;
+      evalEl.className='';
+      evalEl.textContent='📊 评测 '+ev.current+'/'+ev.total+' · 成功 '+ev.summary.successes;
+    }else if(ev.type==='done'){
+      batchActive=false;
+      evalEl.className='done';
+      evalEl.textContent='📊 评测完成（'+ev.completed+'/'+ev.total+' 局）\n'+evalSummaryText(ev.summary);
+    }else if(ev.type==='aborted'){
+      batchActive=false;
+      evalEl.className='bad';
+      evalEl.textContent='📊 评测已中断（完成 '+ev.completed+'/'+ev.total+' 局）\n'+evalSummaryText(ev.summary);
+    }else if(ev.type==='error'){
+      batchActive=false;
+      evalEl.className='bad';
+      evalEl.textContent='📊 评测中止：'+(ev.detail||'出错')+'（完成 '+ev.completed+'/'+ev.total+' 局）\n'+
+        evalSummaryText(ev.summary);
+    }
+    refreshControls();
   });
   var el=function(id){return document.getElementById(id);};
   var f2=function(v){return (v>=0?'+':'')+v.toFixed(2);};
@@ -3674,23 +3732,33 @@ var loadTimer=setInterval(function(){
     el('aiDist').textContent=info.dist.toFixed(3)+'（成功 <0.30）';
     el('aiLat').textContent=Math.round(info.latencyMs)+' ms';
   });
-  var mode='random';
-  try{ mode=localStorage.getItem('actMode')||'random'; }catch(e){}
   var hint=document.getElementById('actHint');
   function setMode(m){
     mode=m;
     document.getElementById('actModeRandom').classList.toggle('on',m==='random');
     document.getElementById('actModeCurrent').classList.toggle('on',m==='current');
     hint.textContent=m==='current'
-      ? '先把苹果和盘子拖到想测的位置再开始；场景会切到 Studio（训练场景），物体位置不变。'
-      : '开始时清空桌面，按训练分布随机摆放苹果和盘子。';
+      ? '先把苹果和盘子拖到想测的位置再开始；场景会切到 Studio（训练场景），物体位置不变。批量评测只支持随机摆放。'
+      : '开始时清空桌面，按训练分布随机摆放苹果和盘子。批量评测连跑 20 局并汇总成功率。';
     try{ localStorage.setItem('actMode',m); }catch(e){}
+    refreshControls();
   }
+  var assistBox=document.getElementById('actAssist');
+  try{ assistBox.checked=localStorage.getItem('actReleaseAssist')!=='0'; }catch(e){}
+  ACTDeploy.setReleaseAssist(assistBox.checked);
+  assistBox.addEventListener('change',function(){
+    ACTDeploy.setReleaseAssist(assistBox.checked);
+    try{ localStorage.setItem('actReleaseAssist',assistBox.checked?'1':'0'); }catch(e){}
+  });
   document.getElementById('actModeRandom').addEventListener('click',function(){ setMode('random'); });
   document.getElementById('actModeCurrent').addEventListener('click',function(){ setMode('current'); });
   setMode(mode);
   btn.addEventListener('click',function(){
-    if(running){ ACTDeploy.stop(); } else { ACTDeploy.start({mode:mode}); }
+    if(running||batchActive){ ACTDeploy.stop(); } else { ACTDeploy.start({mode:mode}); }
+  });
+  evalBtn.addEventListener('click',function(){
+    if(mode!=='random'||running||batchActive) return;
+    ACTDeploy.startBatch({count:20});
   });
 })();
 </script>
