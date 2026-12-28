@@ -3,3 +3,4 @@ __pycache__/
 outputs/*.pt
 data/*.npz
 app/assets/x5/*.glb
+data/act-v3-part*
