@@ -3593,37 +3593,45 @@ var loadTimer=setInterval(function(){
 
 <!-- ACT model control panel (integrated) -->
 <style>
-#actPanel{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(255,255,255,.96);
- border:2px solid #f97316;border-radius:14px;padding:12px 14px;width:300px;
+#actPanel{position:fixed;top:64px;right:232px;z-index:9999;background:rgba(255,255,255,.96);
+ border:2px solid #f97316;border-radius:14px;padding:10px 12px;width:260px;box-sizing:border-box;
  box-shadow:0 8px 28px rgba(0,0,0,.18);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
-#actPanel .actTitle{font-size:15px;font-weight:700;color:#1f2937;margin-bottom:2px}
-#actPanel .actSub{font-size:12px;color:#6b7280;margin-bottom:10px}
-#actBtn{width:100%;padding:10px 0;border:0;border-radius:10px;background:#f97316;color:#fff;
+@media (max-width:1180px){#actPanel{right:12px}}
+#actPanel .actHeadRow{display:flex;align-items:center;gap:6px}
+#actPanel .actTitle{font-size:14.5px;font-weight:700;color:#1f2937;flex:1;white-space:nowrap}
+#actCollapseBtn{width:26px;height:26px;border:1px solid #e5e7eb;border-radius:7px;background:#fff;
+ color:#6b7280;font-size:13px;cursor:pointer;line-height:1;flex:none}
+#actCollapseBtn:hover{border-color:#f97316;color:#ea580c}
+#actPanel .actSub{font-size:11.5px;color:#6b7280;margin:1px 0 8px}
+#actBtn{width:100%;padding:9px 0;border:0;border-radius:10px;background:#f97316;color:#fff;
  font-size:15px;font-weight:700;cursor:pointer}
 #actBtn:hover{background:#ea580c}
-#actMode{display:flex;gap:6px;margin-bottom:8px}
+#actMode{display:flex;gap:6px;margin-bottom:6px}
 #actMode button{flex:1;padding:6px 0;border:1px solid #e5e7eb;border-radius:8px;background:#fff;
  color:#6b7280;font-size:12.5px;font-weight:600;cursor:pointer}
 #actMode button.on{border-color:#f97316;background:#fff7ed;color:#ea580c}
-#actHint{font-size:11px;color:#9ca3af;margin:-2px 0 8px;line-height:1.5}
+#actHint{font-size:11px;color:#9ca3af;margin:0 0 7px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #actAssistRow{display:flex;align-items:center;gap:6px;font-size:12px;color:#374151;margin-bottom:8px;cursor:pointer}
 #actAssistRow input{accent-color:#f97316;width:15px;height:15px;cursor:pointer}
-#actAssistRow .sub{color:#9ca3af;font-size:11px}
+#actAssistRow .sub{color:#9ca3af;font-size:11px;white-space:nowrap}
+#actAssistRow label{white-space:nowrap}
+#actDetailBtn{margin-left:auto;border:0;background:none;color:#ea580c;font-size:12px;font-weight:600;cursor:pointer;padding:2px 0;flex:none}
 #actBtn.running{background:#374151}
-#actEvalBtn{width:100%;margin-top:8px;padding:8px 0;border:1.5px solid #f97316;border-radius:10px;background:#fff7ed;
- color:#ea580c;font-size:13.5px;font-weight:700;cursor:pointer}
+#actEvalBtn{width:100%;margin-top:7px;padding:7px 0;border:1.5px solid #f97316;border-radius:10px;background:#fff7ed;
+ color:#ea580c;font-size:13px;font-weight:700;cursor:pointer}
 #actEvalBtn:hover:not(:disabled){background:#ffedd5}
 #actEvalBtn:disabled{border-color:#e5e7eb;background:#f9fafb;color:#9ca3af;cursor:default}
 #actMode button:disabled{opacity:.45;cursor:default}
-#actEval{margin-top:9px;font-size:12.5px;color:#374151;line-height:1.65;white-space:pre-line}
+#actEval{margin-top:8px;font-size:12px;color:#374151;line-height:1.6;white-space:pre-line}
 #actEval:empty{display:none}
 #actEval.done{color:#166534}
 #actEval.bad{color:#b91c1c}
-#actStatus{margin-top:9px;font-size:13px;color:#374151;min-height:18px}
+#actStatus{margin-top:8px;font-size:12.5px;color:#374151;min-height:17px;line-height:1.4}
 #actStatus.ok{color:#16a34a;font-weight:700}
 #actStatus.bad{color:#dc2626;font-weight:700}
-#actInfo{margin-top:10px;border-top:1px solid #f3f4f6;padding-top:9px;
+#actInfo{display:none;margin-top:9px;border-top:1px solid #f3f4f6;padding-top:8px;
  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:#374151;line-height:1.75}
+#actPanel.showDetails #actInfo{display:block}
 #actInfo .row{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
 #actInfo .k{color:#9ca3af}
 #actInfo .v{font-weight:600;text-align:right}
@@ -3632,19 +3640,23 @@ var loadTimer=setInterval(function(){
 #gripBar .mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:#374151}
 #gripBar .mark.rel{background:#16a34a}
 #actInfo .legend{display:flex;justify-content:space-between;color:#9ca3af;font-size:10.5px}
+#actPanel.collapsed .actHide{display:none}
+#actPanel.collapsed #actInfo{display:none}
+#actPanel.collapsed #actBtn{margin-top:8px;padding:7px 0;font-size:14px}
+#actPanel.collapsed #actStatus{margin-top:6px}
 </style>
 <div id="actPanel">
-  <div class="actTitle">🤖 ACT 模型控制</div>
-  <div class="actSub">左臂抓苹果放到盘子上（模型闭环）</div>
-  <div id="actMode">
+  <div class="actHeadRow"><div class="actTitle">🤖 ACT 模型控制</div><button id="actCollapseBtn" title="收起/展开面板">▾</button></div>
+  <div class="actSub actHide">左臂抓苹果放到盘子上（模型闭环）</div>
+  <div id="actMode" class="actHide">
     <button id="actModeRandom" class="on">随机摆放</button>
     <button id="actModeCurrent">用当前摆放</button>
   </div>
-  <div id="actHint"></div>
-  <label id="actAssistRow"><input type="checkbox" id="actAssist" checked>释放辅助<span class="sub">盘边僵持约 1 秒自动松手</span></label>
+  <div id="actHint" class="actHide"></div>
+  <div id="actAssistRow" class="actHide"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="actAssist" checked>释放辅助<span class="sub">僵持自动松手</span></label><button id="actDetailBtn">详情 ▸</button></div>
   <button id="actBtn">▶ 开始</button>
-  <button id="actEvalBtn">📊 批量评测 20 局</button>
-  <div id="actEval"></div>
+  <button id="actEvalBtn" class="actHide">📊 批量评测 20 局</button>
+  <div id="actEval" class="actHide"></div>
   <div id="actStatus">状态：未启动</div>
   <div id="actInfo">
     <div class="row"><span class="k">步数 / 时间</span><span class="v" id="aiStep">—</span></div>
@@ -3738,8 +3750,8 @@ var loadTimer=setInterval(function(){
     document.getElementById('actModeRandom').classList.toggle('on',m==='random');
     document.getElementById('actModeCurrent').classList.toggle('on',m==='current');
     hint.textContent=m==='current'
-      ? '先把苹果和盘子拖到想测的位置再开始；场景会切到 Studio（训练场景），物体位置不变。批量评测只支持随机摆放。'
-      : '开始时清空桌面，按训练分布随机摆放苹果和盘子。批量评测连跑 20 局并汇总成功率。';
+      ? '拖好苹果和盘子再开始（切 Studio，位置不变）'
+      : '清空桌面，按训练分布随机摆放苹果和盘子';
     try{ localStorage.setItem('actMode',m); }catch(e){}
     refreshControls();
   }
@@ -3752,6 +3764,24 @@ var loadTimer=setInterval(function(){
   });
   document.getElementById('actModeRandom').addEventListener('click',function(){ setMode('random'); });
   document.getElementById('actModeCurrent').addEventListener('click',function(){ setMode('current'); });
+  var panel=document.getElementById('actPanel');
+  var collapseBtn=document.getElementById('actCollapseBtn'), detailBtn=document.getElementById('actDetailBtn');
+  function setCollapsed(c){
+    panel.classList.toggle('collapsed',c);
+    collapseBtn.textContent=c?'▸':'▾';
+    try{ localStorage.setItem('actPanelCollapsed',c?'1':'0'); }catch(e){}
+  }
+  function setDetails(d){
+    panel.classList.toggle('showDetails',d);
+    detailBtn.textContent=d?'详情 ▾':'详情 ▸';
+    try{ localStorage.setItem('actPanelDetails',d?'1':'0'); }catch(e){}
+  }
+  collapseBtn.addEventListener('click',function(){ setCollapsed(!panel.classList.contains('collapsed')); });
+  detailBtn.addEventListener('click',function(){ setDetails(!panel.classList.contains('showDetails')); });
+  try{
+    setCollapsed(localStorage.getItem('actPanelCollapsed')==='1');
+    setDetails(localStorage.getItem('actPanelDetails')==='1');
+  }catch(e){}
   setMode(mode);
   btn.addEventListener('click',function(){
     if(running||batchActive){ ACTDeploy.stop(); } else { ACTDeploy.start({mode:mode}); }
